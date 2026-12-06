@@ -95,6 +95,14 @@ jobs:
         run: npm run build
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
+      - name: Pastikan URL backend tertanam di build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+        run: |
+          if [ -z "$VITE_API_URL" ]; then echo "❌ Secret VITE_API_URL kosong"; exit 1; fi
+          grep -rqF "$VITE_API_URL" dist/assets || { echo "❌ URL backend tidak ada di hasil build"; exit 1; }
+          echo "✅ URL backend tertanam di build"
       - name: Deploy ke Netlify (production)
         uses: nwtgck/actions-netlify@v3
         with:

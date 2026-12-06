@@ -216,7 +216,7 @@ export default function NotaForm() {
   const busy = saving !== null;
 
   return (
-    <div className="min-h-dvh pb-28">
+    <div className="min-h-dvh pb-[calc(7rem_+_var(--badge-space,0px))]">
       <AppHeader />
 
       <main className="mx-auto max-w-7xl px-4 pt-4">
@@ -441,7 +441,7 @@ export default function NotaForm() {
       </main>
 
       {/* ================= ACTION BAR ================= */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), var(--badge-space, 0px))' }}>
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3">
           <button type="button" className="btn-outline hidden sm:inline-flex" onClick={goBack} disabled={busy}>Kembali</button>
           <button type="button" className="btn-ghost px-3 text-xs lg:hidden"

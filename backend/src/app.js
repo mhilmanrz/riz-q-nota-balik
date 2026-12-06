@@ -52,6 +52,9 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Format data tidak valid' });
   }
+  if (err.message === 'Not allowed by CORS') {
+    return res.status(403).json({ error: 'Akses dari alamat ini tidak diizinkan' });
+  }
   console.error('Unhandled error:', err.message);
   res.status(500).json({ error: 'Terjadi kesalahan pada server' });
 });

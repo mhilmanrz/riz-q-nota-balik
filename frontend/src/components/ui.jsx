@@ -55,7 +55,11 @@ export function ConfirmDialog({ open, title, message, confirmText = 'Ya', cancel
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 p-3 sm:items-center" onClick={() => !loading && onCancel?.()}>
+    <div
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 p-3 sm:items-center"
+      style={{ paddingBottom: 'max(0.75rem, var(--badge-space, 0px))' }}
+      onClick={() => !loading && onCancel?.()}
+    >
       <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-slate-900">{title}</h3>
         <div className="mt-2 text-sm text-slate-600">{message}</div>

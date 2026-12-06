@@ -5,6 +5,7 @@ import Login from './pages/Login';
 import Home from './pages/Home';
 import NotaForm from './pages/NotaForm';
 import NotaDetail from './pages/NotaDetail';
+import useBadgeSpace from './hooks/useBadgeSpace';
 
 function Protected({ children }) {
   const { isAuthenticated, checking } = useAuth();
@@ -15,6 +16,7 @@ function Protected({ children }) {
 }
 
 export default function App() {
+  useBadgeSpace();
   return (
     <Routes>
       <Route path="/login" element={<Login />} />

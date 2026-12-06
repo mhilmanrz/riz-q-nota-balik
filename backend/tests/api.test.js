@@ -210,3 +210,11 @@ test('pembatasan login: setelah 10x gagal, login (bahkan yang benar) ditolak 429
   const left = await pool.query('SELECT COUNT(*)::int c FROM nota_balik_login_attempts WHERE ip <> $1', ['10.9.8.7']);
   assert.equal(left.rows[0].c, 0, 'login berhasil menghapus catatan gagal IP tersebut');
 });
+
+test('CORS: origin asing ditolak 403, origin resmi diizinkan', async () => {
+  const bad = await request(app).get('/api/health').set('Origin', 'https://evil.example.com');
+  assert.equal(bad.status, 403);
+  const good = await request(app).get('/api/health').set('Origin', 'http://localhost:5174');
+  assert.equal(good.status, 200);
+  assert.equal(good.headers['access-control-allow-origin'], 'http://localhost:5174');
+});

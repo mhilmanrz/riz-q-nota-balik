@@ -69,7 +69,7 @@ export default function NotaDetail() {
   if (!nota) return (<><AppHeader /><FullPageLoader text="Memuat nota..." /></>);
 
   return (
-    <div className="min-h-dvh pb-10">
+    <div className="min-h-dvh pb-[calc(2.5rem_+_var(--badge-space,0px))]">
       <AppHeader />
       <main className="mx-auto max-w-7xl px-4 pt-4">
         <div className="mb-4 flex flex-wrap items-center gap-3">

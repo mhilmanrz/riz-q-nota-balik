@@ -105,7 +105,7 @@ export default function Home() {
   );
 
   return (
-    <div className="min-h-dvh pb-24 sm:pb-10">
+    <div className="min-h-dvh pb-[calc(6rem_+_var(--badge-space,0px))] sm:pb-[calc(2.5rem_+_var(--badge-space,0px))]">
       <AppHeader
         right={(
           <Link to="/nota/baru" className="btn-red hidden sm:inline-flex">
@@ -240,7 +240,7 @@ export default function Home() {
       {/* Tombol buat nota mengambang di HP */}
       <Link
         to="/nota/baru"
-        className="btn-red fixed bottom-5 right-4 z-20 rounded-full px-5 py-3.5 text-base shadow-lg shadow-red-500/30 sm:hidden"
+        className="btn-red fixed bottom-5 left-4 z-20 rounded-full px-5 py-3.5 text-base shadow-lg shadow-red-500/30 sm:hidden"
       >
         <span className="text-xl leading-none">+</span> Buat Nota
       </Link>
