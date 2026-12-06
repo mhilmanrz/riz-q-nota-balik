@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppHeader, ConfirmDialog, Spinner } from '../components/ui';
+import FilterChips from '../components/FilterChips';
+import PeriodeBanner from '../components/PeriodeBanner';
+import RingkasanCards from '../components/RingkasanCards';
 import { useToast } from '../context/ToastContext';
 import useNotaExporter from '../hooks/useNotaExporter';
-import { deleteNota, errorMessage, getNota, listNota } from '../services/api';
+import { deleteNota, errorMessage, getNota, listNota, listPeriode } from '../services/api';
+import { getRange, labelRange, loadFilter, saveFilter } from '../utils/periodeFilter';
 import { formatKg, formatRupiah, formatTanggalPendek } from '../utils/format';
 
 const PAGE_SIZE = 20;
@@ -23,10 +27,15 @@ export default function Home() {
 
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const stored = useRef(loadFilter()).current;
+  const [filter, setFilter] = useState(stored?.filter || null); // null = tentukan setelah periode dimuat
+  const [custom, setCustom] = useState(stored?.custom || { dari: '', sampai: '' });
+  const [periodes, setPeriodes] = useState([]);
+  const [periodesLoaded, setPeriodesLoaded] = useState(false);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState(null);
+  const [dataKey, setDataKey] = useState(null); // filter milik data yang sedang tampil
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -41,26 +50,60 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [q]);
 
+  const aktif = periodes.find((p) => !p.tanggal_tutup) || null;
+
+  const loadPeriodes = useCallback(async () => {
+    try {
+      const { data } = await listPeriode();
+      setPeriodes(data);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Gagal memuat periode'));
+    } finally {
+      setPeriodesLoaded(true);
+    }
+  }, [toast]);
+
+  useEffect(() => { loadPeriodes(); }, [loadPeriodes]);
+
+  // Filter awal & penyesuaian (sama dengan pembukuan): ada buku aktif → "Periode Ini", jika tidak → "Bulan Ini"
+  useEffect(() => {
+    if (!periodesLoaded) return;
+    if (!filter) setFilter(aktif ? 'periode-ini' : 'bulan-ini');
+    else if (filter === 'periode-ini' && !aktif) setFilter('bulan-ini');
+    else if (filter.startsWith('periode-') && filter !== 'periode-ini'
+      && !periodes.some((p) => `periode-${p.id}` === filter)) setFilter('bulan-ini');
+  }, [periodesLoaded, filter, aktif, periodes]);
+
+  useEffect(() => { if (filter) saveFilter({ filter, custom }); }, [filter, custom]);
+
+  const range = getRange(filter, { aktif, periodes, custom });
+  const { dari, sampai } = range;
+  const ready = periodesLoaded && !!filter;
+
   const load = useCallback(async (pageToLoad = 1) => {
     const id = ++reqId.current;
     if (pageToLoad === 1) setLoading(true); else setLoadingMore(true);
     setError('');
     try {
       const { data } = await listNota({
-        q: debouncedQ || undefined, from: from || undefined, to: to || undefined, page: pageToLoad, limit: PAGE_SIZE,
+        q: debouncedQ || undefined, from: dari || undefined, to: sampai || undefined, page: pageToLoad, limit: PAGE_SIZE,
       });
       if (id !== reqId.current) return;
       setRows((prev) => (pageToLoad === 1 ? data.data : [...prev, ...data.data]));
       setTotal(data.total);
+      if (pageToLoad === 1) { setSummary(data.summary); setDataKey(`${debouncedQ}|${dari}|${sampai}`); }
       setPage(pageToLoad);
     } catch (err) {
-      if (id === reqId.current) setError(errorMessage(err, 'Gagal memuat daftar nota'));
+      if (id === reqId.current) {
+        setError(errorMessage(err, 'Gagal memuat daftar nota'));
+        if (pageToLoad === 1) setDataKey(`${debouncedQ}|${dari}|${sampai}`);
+      }
     } finally {
       if (id === reqId.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [debouncedQ, from, to]);
+  }, [debouncedQ, dari, sampai]);
 
-  useEffect(() => { load(1); }, [load]);
+  useEffect(() => { if (ready) load(1); }, [ready, load]);
 
   const handleExport = async (row) => {
     setExportingId(row.id);
@@ -90,8 +133,9 @@ export default function Home() {
     }
   };
 
-  const hasFilter = !!(debouncedQ || from || to);
-  const resetFilter = () => { setQ(''); setFrom(''); setTo(''); };
+  // Data lama (filter sebelumnya) jangan sempat tampil dengan label filter baru
+  const busy = loading || !ready || dataKey !== `${debouncedQ}|${dari}|${sampai}`;
+  const rangeText = labelRange(range, { berjalan: filter === 'periode-ini' || (!!filter && filter.startsWith('periode-') && !sampai) });
 
   const actions = (row) => (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -119,33 +163,40 @@ export default function Home() {
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900">Daftar Nota Balik</h1>
             <p className="text-sm text-slate-500">
-              {loading ? 'Memuat...' : `${total} nota${hasFilter ? ' sesuai filter' : ''}`}
+              {busy ? 'Memuat...' : `${total} nota${debouncedQ ? ' sesuai pencarian' : ''} · ${rangeText}`}
             </p>
           </div>
         </div>
 
-        {/* Pencarian & filter */}
-        <div className="card mt-4 grid grid-cols-2 gap-3 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
-          <div className="col-span-2 sm:col-span-1">
-            <label className="label text-xs" htmlFor="q">Cari</label>
-            <input id="q" className="input" placeholder="Nama pengirim, NOPOL, atau kode..." value={q} onChange={(e) => setQ(e.target.value)} />
+        {/* Buka/tutup buku */}
+        <div className="mt-4">
+          {periodesLoaded
+            ? <PeriodeBanner periodes={periodes} aktif={aktif} filter={filter} onSelect={setFilter} onChanged={loadPeriodes} />
+            : <div className="h-[74px] animate-pulse rounded-xl bg-slate-200/70" />}
+        </div>
+
+        {/* Filter tanggal & pencarian */}
+        <div className="card mt-3 space-y-3 p-3">
+          {filter && (
+            <FilterChips filter={filter} onChange={setFilter} aktif={aktif} periodes={periodes} custom={custom} onCustomChange={setCustom} />
+          )}
+          <div className="relative">
+            <label className="sr-only" htmlFor="q">Cari</label>
+            <input id="q" className="input pr-9" placeholder="Cari nama pengirim, NOPOL, atau kode..." value={q} onChange={(e) => setQ(e.target.value)} />
+            {q && (
+              <button type="button" className="absolute inset-y-0 right-0 px-3 text-lg text-slate-400 hover:text-slate-600" onClick={() => setQ('')} aria-label="Hapus pencarian">×</button>
+            )}
           </div>
-          <div className="min-w-0">
-            <label className="label text-xs" htmlFor="from">Dari tanggal</label>
-            <input id="from" type="date" className="input" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-          </div>
-          <div className="min-w-0">
-            <label className="label text-xs" htmlFor="to">Sampai tanggal</label>
-            <input id="to" type="date" className="input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-          </div>
-          <button type="button" className="btn-ghost col-span-2 sm:col-span-1" onClick={resetFilter} disabled={!hasFilter && !q}>
-            Reset
-          </button>
+        </div>
+
+        {/* Ringkasan sesuai filter */}
+        <div className="mt-3">
+          <RingkasanCards summary={summary} loading={busy} />
         </div>
 
         {/* Isi */}
         <div className="mt-4">
-          {loading ? (
+          {busy ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-200/70" />)}
             </div>
@@ -157,12 +208,12 @@ export default function Home() {
           ) : rows.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-2xl">🧾</div>
-              <p className="text-lg font-bold text-slate-800">{hasFilter ? 'Tidak ada nota yang cocok' : 'Belum ada nota'}</p>
+              <p className="text-lg font-bold text-slate-800">{debouncedQ ? 'Tidak ada nota yang cocok' : 'Belum ada nota di rentang ini'}</p>
               <p className="max-w-sm text-sm text-slate-500">
-                {hasFilter ? 'Coba ubah kata kunci atau rentang tanggal.' : 'Mulai buat nota balik pertama Anda.'}
+                {debouncedQ ? `Tidak ditemukan "${debouncedQ}" pada ${rangeText}.` : `${rangeText}. Pilih filter lain atau buat nota baru.`}
               </p>
-              {hasFilter
-                ? <button type="button" className="btn-outline" onClick={resetFilter}>Reset filter</button>
+              {debouncedQ
+                ? <button type="button" className="btn-outline" onClick={() => setQ('')}>Hapus pencarian</button>
                 : <Link to="/nota/baru" className="btn-red">+ Buat Nota</Link>}
             </div>
           ) : (

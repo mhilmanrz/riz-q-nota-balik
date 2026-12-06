@@ -41,6 +41,7 @@ before(async () => {
   // Bersihkan HANYA tabel nota di database test
   await pool.query('DELETE FROM nota_balik');
   await pool.query('DELETE FROM nota_balik_login_attempts');
+  await pool.query('DELETE FROM periode_pembukuan');
   await pool.query(
     `INSERT INTO users (username, password_hash, nama, role) VALUES ('tester', $1, 'Tester', 'admin')
      ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
@@ -217,4 +218,96 @@ test('CORS: origin asing ditolak 403, origin resmi diizinkan', async () => {
   const good = await request(app).get('/api/health').set('Origin', 'http://localhost:5174');
   assert.equal(good.status, 200);
   assert.equal(good.headers['access-control-allow-origin'], 'http://localhost:5174');
+});
+
+test('ringkasan daftar: total sesuai filter (semua halaman, bukan hanya halaman ini)', async () => {
+  const mk = (tanggal, berat, harga, bb) => request(app).post('/api/nota-balik').set(auth()).send({
+    tanggal, nama_pengirim: 'Ringkasan', bb, items: [{ berat, nama_barang: 'X', harga }],
+  });
+  assert.equal((await mk('2031-01-05', '1000', '6000', 500000)).status, 201);
+  assert.equal((await mk('2031-01-20', '800.5', '8800', 0)).status, 201);
+  assert.equal((await mk('2031-02-01', '999', '1000', 0)).status, 201); // di luar filter
+
+  const res = await request(app).get('/api/nota-balik')
+    .query({ from: '2031-01-01', to: '2031-01-31', limit: 1 }).set(auth());
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.length, 1);
+  assert.deepEqual(res.body.summary, {
+    jumlah_nota: 2,
+    total_berat: 1800.5,
+    subtotal: 6000000 + 7044400,
+    bb: 500000,
+    total_akhir: 6000000 - 500000 + 7044400,
+  });
+  const kosong = await request(app).get('/api/nota-balik').query({ from: '2040-01-01', to: '2040-01-31' }).set(auth());
+  assert.deepEqual(kosong.body.summary, { jumlah_nota: 0, total_berat: 0, subtotal: 0, bb: 0, total_akhir: 0 });
+});
+
+test('periode: buka, tolak buka ganda, tutup, buka kembali, edit, hapus', async () => {
+  const api = (m, u) => request(app)[m](u).set(auth());
+  assert.equal((await request(app).get('/api/periode')).status, 401);
+  assert.equal((await api('get', '/api/periode/aktif')).body, null);
+
+  assert.equal((await api('post', '/api/periode/buka').send({})).status, 400);
+  assert.equal((await api('post', '/api/periode/buka').send({ tanggal_buka: '2026-02-30' })).status, 400);
+  const b1 = await api('post', '/api/periode/buka').send({ tanggal_buka: '2026-11-01', catatan: '  November  ' });
+  assert.equal(b1.status, 201);
+  assert.equal(b1.body.tanggal_buka, '2026-11-01');
+  assert.equal(b1.body.catatan, 'November');
+  assert.equal(b1.body.tanggal_tutup, null);
+
+  const dobel = await api('post', '/api/periode/buka').send({ tanggal_buka: '2026-11-10' });
+  assert.equal(dobel.status, 400);
+  assert.match(dobel.body.error, /Masih ada periode aktif/);
+  assert.equal((await api('get', '/api/periode/aktif')).body.id, b1.body.id);
+
+  const mundur = await api('put', '/api/periode/tutup').send({ tanggal_tutup: '2026-10-31' });
+  assert.equal(mundur.status, 400);
+  const t1 = await api('put', '/api/periode/tutup').send({ tanggal_tutup: '2026-11-30' });
+  assert.equal(t1.status, 200);
+  assert.equal(t1.body.tanggal_tutup, '2026-11-30');
+  assert.equal(t1.body.catatan, 'November'); // catatan tidak dikirim → tidak berubah
+  assert.equal((await api('get', '/api/periode/aktif')).body, null);
+  assert.equal((await api('put', '/api/periode/tutup').send({})).status, 400);
+
+  const b2 = await api('post', '/api/periode/buka').send({ tanggal_buka: '2026-12-01' });
+  assert.equal(b2.status, 201);
+  // buka kembali periode lama saat ada periode aktif lain → ditolak
+  const reopen = await api('put', `/api/periode/${b1.body.id}`).send({ tanggal_tutup: null });
+  assert.equal(reopen.status, 400);
+  assert.match(reopen.body.error, /periode aktif lain/);
+
+  // edit: tanggal tutup sebelum buka ditolak, edit catatan & tanggal berhasil
+  assert.equal((await api('put', `/api/periode/${b1.body.id}`).send({ tanggal_tutup: '2026-10-01' })).status, 400);
+  const ed = await api('put', `/api/periode/${b1.body.id}`).send({ tanggal_buka: '2026-11-02', catatan: '' });
+  assert.equal(ed.status, 200);
+  assert.equal(ed.body.tanggal_buka, '2026-11-02');
+  assert.equal(ed.body.catatan, null);
+  assert.equal((await api('put', `/api/periode/${b1.body.id}`).send({})).status, 400);
+  assert.equal((await api('put', '/api/periode/999999').send({ catatan: 'x' })).status, 404);
+
+  const list = await api('get', '/api/periode');
+  assert.deepEqual(list.body.map((p) => p.id), [b2.body.id, b1.body.id]);
+
+  // tutup b2, lalu buka kembali b1 → boleh
+  assert.equal((await api('put', '/api/periode/tutup').send({ tanggal_tutup: '2026-12-31' })).status, 200);
+  const reopen2 = await api('put', `/api/periode/${b1.body.id}`).send({ tanggal_tutup: null });
+  assert.equal(reopen2.status, 200);
+  assert.equal(reopen2.body.tanggal_tutup, null);
+
+  // hapus periode tidak menghapus nota
+  const notaSebelum = (await api('get', '/api/nota-balik')).body.total;
+  assert.equal((await api('delete', `/api/periode/${b2.body.id}`)).status, 200);
+  assert.equal((await api('delete', `/api/periode/${b2.body.id}`)).status, 404);
+  assert.equal((await api('get', '/api/nota-balik')).body.total, notaSebelum);
+  await api('delete', `/api/periode/${b1.body.id}`);
+});
+
+test('periode: dua permintaan buka buku bersamaan → hanya satu yang berhasil', async () => {
+  const send = (d) => request(app).post('/api/periode/buka').set(auth()).send({ tanggal_buka: d });
+  const results = await Promise.all([send('2027-01-01'), send('2027-01-02'), send('2027-01-03')]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 400, 400]);
+  const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM periode_pembukuan WHERE tanggal_tutup IS NULL');
+  assert.equal(rows[0].n, 1);
+  await pool.query('DELETE FROM periode_pembukuan');
 });

@@ -45,4 +45,11 @@ export const createNota = (data) => api.post('/nota-balik', data);
 export const updateNota = (id, data) => api.put(`/nota-balik/${id}`, data);
 export const deleteNota = (id) => api.delete(`/nota-balik/${id}`);
 
+// Buka/tutup buku (periode)
+export const listPeriode = () => api.get('/periode');
+export const bukaBuku = (data) => api.post('/periode/buka', data);
+export const tutupBuku = (data) => api.put('/periode/tutup', data);
+export const updatePeriode = (id, data) => api.put(`/periode/${id}`, data);
+export const deletePeriode = (id) => api.delete(`/periode/${id}`);
+
 export default api;

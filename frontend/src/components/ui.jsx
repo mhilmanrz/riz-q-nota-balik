@@ -74,6 +74,43 @@ export function ConfirmDialog({ open, title, message, confirmText = 'Ya', cancel
   );
 }
 
+/** Dialog umum (bottom sheet di HP, tengah di layar lebar) */
+export function Modal({ open, title, subtitle, onClose, busy, children, footer }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) onClose?.(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 p-3 sm:items-center"
+      style={{ paddingBottom: 'max(0.75rem, var(--badge-space, 0px))' }}
+      onClick={() => !busy && onClose?.()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-2xl bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3 border-b border-slate-100 px-5 pb-3 pt-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+            {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+          </div>
+          <button type="button" className="btn-ghost -mr-2 px-2 text-lg leading-none" onClick={onClose} disabled={busy} aria-label="Tutup">×</button>
+        </div>
+        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <div className="flex gap-2 border-t border-slate-100 px-5 py-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
 export function FullPageLoader({ text = 'Memuat...' }) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-slate-500">

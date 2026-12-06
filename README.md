@@ -67,7 +67,11 @@ npm run migrate:test     # database test di TEST_DATABASE_URL
 
 - Hanya `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`. `run.js` menolak file yang berisi DROP/TRUNCATE/DELETE.
 - `001_users_if_not_exists.sql` identik dengan tabel `users` dashboard → di Supabase otomatis dilewati.
+- `005_periode_pembukuan_if_not_exists.sql` identik dengan tabel `periode_pembukuan` (buka/tutup buku) di
+  pembukuan-semangka → saat digabung, Nota Balik memakai buku yang sama.
 - Tracking memakai tabel `nota_balik_migrations` (tidak menyentuh `_migrations` milik dashboard).
+- **Migration tidak dijalankan otomatis oleh GitHub Actions.** Jalankan migration ke Supabase lebih dulu
+  sebelum push fitur yang butuh tabel baru (lihat "Migration & akun di Supabase" di bawah).
 
 ## Deploy (production)
 

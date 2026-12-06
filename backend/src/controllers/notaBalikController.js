@@ -86,7 +86,17 @@ exports.list = async (req, res, next) => {
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-    const countRes = await pool.query(`SELECT COUNT(*)::int AS total FROM nota_balik n ${whereSql}`, params);
+    // Total & ringkasan untuk SEMUA nota yang cocok dengan filter (bukan hanya halaman ini)
+    const countRes = await pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COALESCE(SUM(n.total_berat), 0) AS total_berat,
+              COALESCE(SUM(n.subtotal), 0) AS subtotal,
+              COALESCE(SUM(n.bb), 0) AS bb,
+              COALESCE(SUM(n.total_akhir), 0) AS total_akhir
+       FROM nota_balik n ${whereSql}`,
+      params
+    );
+    const agg = countRes.rows[0];
     params.push(limit, (page - 1) * limit);
     const { rows } = await pool.query(
       `SELECT n.*, (SELECT COUNT(*) FROM nota_balik_items i WHERE i.nota_balik_id = n.id) AS jumlah_barang
@@ -95,7 +105,19 @@ exports.list = async (req, res, next) => {
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
-    res.json({ data: rows.map(mapNota), page, limit, total: countRes.rows[0].total });
+    res.json({
+      data: rows.map(mapNota),
+      page,
+      limit,
+      total: agg.total,
+      summary: {
+        jumlah_nota: agg.total,
+        total_berat: Number(agg.total_berat),
+        subtotal: Number(agg.subtotal),
+        bb: Number(agg.bb),
+        total_akhir: Number(agg.total_akhir),
+      },
+    });
   } catch (err) {
     next(err);
   }
