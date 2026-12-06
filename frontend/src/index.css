@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  /* Warna identitas diambil dari logo RIZ-Q */
+  --color-brand-red: #e31e24;
+  --color-brand-red-dark: #b9151a;
+  --color-brand-blue: #0b5cab;
+  --color-brand-blue-dark: #084a8c;
+  --color-brand-navy: #2b3990;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+  }
+}
+
+@utility input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[15px] text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20;
+}
+
+@utility input-error {
+    @apply border-brand-red focus:border-brand-red focus:ring-brand-red/20;
+}
+
+@utility label {
+    @apply mb-1 block text-sm font-medium text-slate-700;
+}
+
+@utility field-error {
+    @apply mt-1 text-xs font-medium text-brand-red;
+}
+
+@utility btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+@utility btn-primary {
+    @apply btn bg-brand-blue text-white shadow-sm hover:bg-brand-blue-dark;
+}
+
+@utility btn-red {
+    @apply btn bg-brand-red text-white shadow-sm hover:bg-brand-red-dark;
+}
+
+@utility btn-outline {
+    @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50;
+}
+
+@utility btn-ghost {
+    @apply btn text-slate-600 hover:bg-slate-100;
+}
+
+@utility card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+}

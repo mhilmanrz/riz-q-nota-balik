@@ -1,0 +1,28 @@
+# =============================================================
+# Keep-alive Supabase (paket gratis di-pause setelah ±7 hari tanpa aktivitas).
+# Setiap Senin & Kamis pukul 09.00 WIB, "menyapa" backend yang melakukan
+# query ringan ke database. Tidak membaca/mengubah data nota.
+# Jika gagal, GitHub mengirim email notifikasi ke pemilik repo.
+# =============================================================
+name: Keep-alive Supabase
+
+on:
+  schedule:
+    - cron: '0 2 * * 1,4'   # 02.00 UTC = 09.00 WIB, Senin & Kamis
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping database
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cek /api/health/db
+        env:
+          API_URL: ${{ secrets.VITE_API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then echo "Secret VITE_API_URL belum diisi"; exit 1; fi
+          for i in 1 2 3; do
+            if curl -fsS --max-time 30 "$API_URL/health/db"; then echo; echo "✅ Database aktif"; exit 0; fi
+            echo "Percobaan $i gagal, ulangi 20 detik lagi..."; sleep 20
+          done
+          echo "❌ Database tidak merespons — cek project Supabase (mungkin ter-pause)"; exit 1

@@ -1,0 +1,212 @@
+// Test integrasi API terhadap database TEST lokal (TEST_DATABASE_URL), bukan database utama.
+process.env.NODE_ENV = 'test';
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const request = require('supertest');
+const bcrypt = require('bcryptjs');
+
+const url = process.env.TEST_DATABASE_URL || '';
+if (!/127\.0\.0\.1|localhost/.test(url) || !/_test\b/.test(url)) {
+  throw new Error('TEST_DATABASE_URL harus database lokal ber-akhiran _test. Test dibatalkan demi keamanan data.');
+}
+
+const { runMigrations } = require('../migrations/run');
+const pool = require('../src/config/db');
+const app = require('../src/app');
+
+let token;
+const auth = () => ({ Authorization: `Bearer ${token}` });
+
+const contoh = {
+  tanggal: '2026-12-06',
+  nopol: 'BE 8888 AB',
+  kode: 'K-01',
+  nama_pengirim: 'Mas Andi',
+  bb: 4500000,
+  // nilai total palsu dari "frontend" — harus diabaikan server
+  subtotal: 1,
+  total_akhir: 999,
+  items: [
+    { berat: '10000', satuan: 'kg', nama_barang: 'JUVE A', harga: '5000', subtotal: 1 },
+    { berat: '', nama_barang: '', harga: '' },
+    { berat: '500', satuan: 'kg', nama_barang: 'JUVE B', harga: '6400' },
+  ],
+};
+
+before(async () => {
+  await runMigrations({ connectionString: url, quiet: true });
+  // Bersihkan HANYA tabel nota di database test
+  await pool.query('DELETE FROM nota_balik');
+  await pool.query('DELETE FROM nota_balik_login_attempts');
+  await pool.query(
+    `INSERT INTO users (username, password_hash, nama, role) VALUES ('tester', $1, 'Tester', 'admin')
+     ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
+    [await bcrypt.hash('tester123', 4)]
+  );
+});
+
+after(async () => {
+  await pool.end();
+});
+
+test('tanpa login ditolak (401)', async () => {
+  const res = await request(app).get('/api/nota-balik');
+  assert.equal(res.status, 401);
+});
+
+test('login salah ditolak, login benar dapat token', async () => {
+  const bad = await request(app).post('/api/auth/login').send({ username: 'tester', password: 'salah' });
+  assert.equal(bad.status, 401);
+  const ok = await request(app).post('/api/auth/login').send({ username: 'TESTER', password: 'tester123' });
+  assert.equal(ok.status, 200);
+  token = ok.body.token;
+  assert.ok(token);
+  const me = await request(app).get('/api/auth/me').set(auth());
+  assert.equal(me.body.username, 'tester');
+});
+
+let notaId;
+
+test('WAJIB: simpan nota contoh bagian 5 — total dihitung ulang server', async () => {
+  const res = await request(app).post('/api/nota-balik').set(auth()).send(contoh);
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  notaId = res.body.id;
+  assert.equal(res.body.subtotal, 53200000);
+  assert.equal(res.body.bb, 4500000);
+  assert.equal(res.body.total_akhir, 48700000);
+  assert.equal(res.body.total_berat, 10500);
+  assert.equal(res.body.items.length, 2, 'baris kosong tidak disimpan');
+  assert.deepEqual(res.body.items.map((i) => [i.nomor_urut, i.nama_barang, i.subtotal]), [
+    [1, 'JUVE A', 50000000],
+    [2, 'JUVE B', 3200000],
+  ]);
+  assert.equal(res.body.tanggal, '2026-12-06');
+});
+
+test('validasi server: data tidak valid ditolak 422 dan tidak ada yang tersimpan', async () => {
+  const before = await pool.query('SELECT COUNT(*)::int c FROM nota_balik');
+  const res = await request(app).post('/api/nota-balik').set(auth()).send({
+    tanggal: 'xx', nama_pengirim: '', bb: -1, items: [{ berat: '-5', nama_barang: 'A', harga: '1000' }],
+  });
+  assert.equal(res.status, 422);
+  assert.ok(res.body.errors.tanggal && res.body.errors.nama_pengirim && res.body.errors.bb);
+  const after = await pool.query('SELECT COUNT(*)::int c FROM nota_balik');
+  assert.equal(after.rows[0].c, before.rows[0].c);
+});
+
+test('transaction: jika insert detail gagal, header nota ikut batal', async () => {
+  const before = await pool.query('SELECT COUNT(*)::int c FROM nota_balik');
+  // Paksa gagal di level DB: satuan > 10 karakter lolos? tidak — validasi menolak. Pakai trigger sementara.
+  await pool.query(`CREATE OR REPLACE FUNCTION nb_test_fail() RETURNS trigger AS $$
+    BEGIN RAISE EXCEPTION 'gagal simulasi'; END; $$ LANGUAGE plpgsql`);
+  await pool.query(`CREATE TRIGGER nb_test_fail_trg BEFORE INSERT ON nota_balik_items
+    FOR EACH ROW EXECUTE FUNCTION nb_test_fail()`);
+  try {
+    const res = await request(app).post('/api/nota-balik').set(auth()).send(contoh);
+    assert.equal(res.status, 500);
+  } finally {
+    await pool.query('DROP TRIGGER IF EXISTS nb_test_fail_trg ON nota_balik_items');
+    await pool.query('DROP FUNCTION IF EXISTS nb_test_fail()');
+  }
+  const after = await pool.query('SELECT COUNT(*)::int c FROM nota_balik');
+  assert.equal(after.rows[0].c, before.rows[0].c, 'tidak boleh ada nota tersimpan sebagian');
+});
+
+test('nota dengan banyak baris (60 barang)', async () => {
+  const items = Array.from({ length: 60 }, (_, i) => ({ berat: String(100 + i), nama_barang: `B${i + 1}`, harga: '2500' }));
+  const res = await request(app).post('/api/nota-balik').set(auth()).send({ ...contoh, bb: 0, items });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.items.length, 60);
+  const totalBerat = items.reduce((s, x) => s + Number(x.berat), 0);
+  assert.equal(res.body.total_berat, totalBerat);
+  assert.equal(res.body.total_akhir, totalBerat * 2500);
+});
+
+test('daftar nota: urut terbaru, pencarian & filter tanggal', async () => {
+  await request(app).post('/api/nota-balik').set(auth()).send({
+    ...contoh, tanggal: '2026-11-01', nopol: 'B 1 ZZ', nama_pengirim: 'Bu Sari',
+  });
+  const all = await request(app).get('/api/nota-balik').set(auth());
+  assert.equal(all.status, 200);
+  assert.ok(all.body.total >= 3);
+  assert.equal(all.body.data[0].tanggal >= all.body.data[all.body.data.length - 1].tanggal, true);
+
+  const q = await request(app).get('/api/nota-balik?q=sari').set(auth());
+  assert.equal(q.body.data.length, 1);
+  assert.equal(q.body.data[0].nama_pengirim, 'Bu Sari');
+
+  const byNopol = await request(app).get('/api/nota-balik?q=b 1 zz').set(auth());
+  assert.equal(byNopol.body.data.length, 1);
+
+  const range = await request(app).get('/api/nota-balik?from=2026-11-01&to=2026-11-30').set(auth());
+  assert.ok(range.body.data.every((n) => n.tanggal >= '2026-11-01' && n.tanggal <= '2026-11-30'));
+  assert.equal(range.body.data.length, 1);
+});
+
+test('detail nota', async () => {
+  const res = await request(app).get(`/api/nota-balik/${notaId}`).set(auth());
+  assert.equal(res.status, 200);
+  assert.equal(res.body.items.length, 2);
+  const nf = await request(app).get('/api/nota-balik/999999').set(auth());
+  assert.equal(nf.status, 404);
+});
+
+test('edit nota: ubah berat/harga, hapus barang, ubah BB', async () => {
+  const res = await request(app).put(`/api/nota-balik/${notaId}`).set(auth()).send({
+    ...contoh,
+    nama_pengirim: 'Mas Andi (revisi)',
+    bb: 1000000,
+    items: [{ berat: '2000', nama_barang: 'JUVE A', harga: '5500' }], // barang kedua dihapus
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.nama_pengirim, 'Mas Andi (revisi)');
+  assert.equal(res.body.items.length, 1);
+  assert.equal(res.body.subtotal, 11000000);
+  assert.equal(res.body.total_akhir, 10000000);
+  const items = await pool.query('SELECT COUNT(*)::int c FROM nota_balik_items WHERE nota_balik_id = $1', [notaId]);
+  assert.equal(items.rows[0].c, 1);
+});
+
+test('hapus nota: detail ikut terhapus, nota lain aman', async () => {
+  const totalBefore = await pool.query('SELECT COUNT(*)::int c FROM nota_balik');
+  const res = await request(app).delete(`/api/nota-balik/${notaId}`).set(auth());
+  assert.equal(res.status, 200);
+  const items = await pool.query('SELECT COUNT(*)::int c FROM nota_balik_items WHERE nota_balik_id = $1', [notaId]);
+  assert.equal(items.rows[0].c, 0);
+  const totalAfter = await pool.query('SELECT COUNT(*)::int c FROM nota_balik');
+  assert.equal(totalAfter.rows[0].c, totalBefore.rows[0].c - 1);
+  const again = await request(app).delete(`/api/nota-balik/${notaId}`).set(auth());
+  assert.equal(again.status, 404);
+});
+
+test('health DB (keep-alive) mengecek database tanpa login', async () => {
+  const res = await request(app).get('/api/health/db');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.db, 'ok');
+});
+
+test('pembatasan login: setelah 10x gagal, login (bahkan yang benar) ditolak 429', async () => {
+  await pool.query('DELETE FROM nota_balik_login_attempts');
+  for (let i = 0; i < 10; i++) {
+    const r = await request(app).post('/api/auth/login').send({ username: 'tester', password: `salah${i}` });
+    assert.equal(r.status, 401);
+  }
+  const blocked = await request(app).post('/api/auth/login').send({ username: 'tester', password: 'tester123' });
+  assert.equal(blocked.status, 429);
+  assert.match(blocked.body.error, /Terlalu banyak percobaan login/);
+
+  // IP lain tidak ikut terblokir
+  const other = await request(app).post('/api/auth/login').set('x-real-ip', '10.9.8.7')
+    .send({ username: 'tester', password: 'tester123' });
+  assert.equal(other.status, 200);
+
+  // Setelah jendela waktu lewat, boleh login lagi (simulasi: geser catatan 16 menit ke belakang)
+  await pool.query("UPDATE nota_balik_login_attempts SET attempted_at = attempted_at - INTERVAL '16 minutes'");
+  const ok = await request(app).post('/api/auth/login').send({ username: 'tester', password: 'tester123' });
+  assert.equal(ok.status, 200);
+  const left = await pool.query('SELECT COUNT(*)::int c FROM nota_balik_login_attempts WHERE ip <> $1', ['10.9.8.7']);
+  assert.equal(left.rows[0].c, 0, 'login berhasil menghapus catatan gagal IP tersebut');
+});

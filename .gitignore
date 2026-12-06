@@ -1,0 +1,21 @@
+# Dependencies & build
+node_modules/
+dist/
+
+# Rahasia — JANGAN di-commit
+.env
+.env.*
+!.env.example
+
+# Database lokal (embedded-postgres)
+backend/.pgdata/
+backend/.pgdata.log
+
+# Vercel / Netlify lokal
+.vercel/
+.netlify/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

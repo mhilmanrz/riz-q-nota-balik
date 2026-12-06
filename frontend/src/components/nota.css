@@ -1,0 +1,192 @@
+/* =========================================================================
+ * Template Nota Balik — meniru layout "Nota Jual 2026.xlsx" (A4 portrait).
+ * Lebar tetap 800px; tinggi bertambah otomatis mengikuti jumlah barang.
+ * Proporsi kolom diambil dari lebar kolom Excel:
+ *   No (B) 8 | Banyaknya (C+D) 8.27 | kg (E) 3.73 | Nama Barang (F+G) 33.9 | Harga @ (H) 14 | Jumlah (I) 19.54
+ * Sengaja memakai CSS biasa (bukan Tailwind) agar hasil export JPG stabil.
+ * ========================================================================= */
+
+.nota {
+  --nota-red: #e31e24;
+  --nota-blue: #0b5cab;
+  --nota-navy: #2b3990;
+  --nota-line: #1f2937;
+  box-sizing: border-box;
+  width: 800px;
+  padding: 26px 30px 34px;
+  background: #ffffff;
+  color: #111827;
+  font-family: Calibri, Carlito, "Segoe UI", Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  line-height: 1.25;
+  -webkit-font-smoothing: antialiased;
+}
+.nota *,
+.nota *::before,
+.nota *::after {
+  box-sizing: border-box;
+}
+
+/* ---------- Header ---------- */
+.nota-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+}
+.nota-head-left {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nota-logo {
+  display: block;
+  width: 390px;
+  height: auto;
+}
+.nota-meta {
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.nota-meta td {
+  padding: 3px 0;
+  vertical-align: bottom;
+}
+.nota-meta .k {
+  width: 62px;
+}
+.nota-meta .s {
+  width: 14px;
+}
+.nota-meta .v {
+  min-width: 200px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.nota-head-right {
+  flex: 0 0 300px;
+  width: 300px;
+  padding-top: 18px;
+  /* Tanggal, label "Kepada", dan nama pengirim di tengah garis */
+  text-align: center;
+}
+.nota-date {
+  border-bottom: 1px solid var(--nota-line);
+  padding: 2px 4px 3px;
+  font-size: 15px;
+  min-height: 24px;
+}
+.nota-kepada-label {
+  margin-top: 16px;
+  border-bottom: 1px solid var(--nota-line);
+  padding: 2px 4px 3px;
+  font-size: 14px;
+}
+.nota-line {
+  border-bottom: 1px solid var(--nota-line);
+  min-height: 27px;
+  padding: 5px 4px 3px;
+  font-size: 16px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+/* ---------- Judul ---------- */
+.nota-title {
+  margin: 16px 0 10px;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: var(--nota-red);
+}
+
+/* ---------- Tabel barang ---------- */
+.nota-table,
+.nota-foot {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.nota-table th,
+.nota-table td {
+  border: 1px solid var(--nota-line);
+  height: 30px;
+  padding: 4px 7px;
+  vertical-align: middle;
+}
+.nota-table th {
+  height: 28px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nota-navy);
+  background: #eef4fb;
+  text-align: center;
+}
+.nota-table td.no {
+  text-align: center;
+}
+.nota-table td.berat {
+  text-align: right;
+  border-right: none;
+  padding-right: 4px;
+}
+.nota-table td.satuan {
+  border-left: none;
+  padding-left: 2px;
+}
+.nota-table td.nama {
+  word-break: break-word;
+}
+.nota-table tr.total td {
+  font-weight: 700;
+}
+.nota-table tr.total td.tot-label {
+  text-align: center;
+}
+
+/* Format akuntansi Excel: "Rp" rata kiri, angka rata kanan */
+.acc {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* ---------- Bagian bawah ---------- */
+.nota-foot {
+  margin-top: 8px;
+}
+.nota-foot td {
+  height: 30px;
+  padding: 4px 7px;
+  vertical-align: middle;
+  font-size: 14px;
+}
+.nota-foot td.hormat {
+  padding-left: 20%;
+}
+.nota-foot td.ttd {
+  padding-left: 20%;
+  font-size: 13px;
+  font-weight: 700;
+}
+/* Nama pengirim di bawah "Penerima": rata kiri, gaya sama dengan "M Yusron" */
+.nota-foot td.ttd-penerima {
+  font-size: 13px;
+  font-weight: 700;
+  word-break: break-word;
+}
+.nota-foot td.lbl {
+  border-right: 1px solid var(--nota-line);
+}
+.nota-foot td.val {
+  border: 1px solid var(--nota-line);
+  font-size: 15px;
+}
+.nota-foot td.val.akhir {
+  font-weight: 800;
+  color: var(--nota-blue);
+}
