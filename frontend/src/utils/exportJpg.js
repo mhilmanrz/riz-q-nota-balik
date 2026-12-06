@@ -1,4 +1,4 @@
-import { toJpeg } from 'html-to-image';
+import { toCanvas } from 'html-to-image';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -61,11 +61,24 @@ export async function exportNodeToJpg(node, filename) {
     cacheBust: false,
   };
   // Render pertama "memanaskan" resource (mengatasi gambar kosong di Safari)
-  await toJpeg(node, { ...options, pixelRatio: 0.2 });
-  const dataUrl = await toJpeg(node, options);
-  if (!dataUrl || dataUrl.length < 1000) throw new Error('Gagal membuat gambar nota');
+  await toCanvas(node, { ...options, pixelRatio: 0.2 });
+  const canvas = await toCanvas(node, options);
 
-  const blob = await (await fetch(dataUrl)).blob();
+  // Safari/iOS sering tidak menggambar <img> di dalam SVG foreignObject (logo jadi kosong).
+  // Gambar ulang setiap <img> langsung ke kanvas di posisi yang sama, agar pasti tampil.
+  const ctx = canvas.getContext('2d');
+  const sx = canvas.width / width;
+  const sy = canvas.height / height;
+  const base = node.getBoundingClientRect();
+  for (const img of node.querySelectorAll('img')) {
+    if (!img.naturalWidth) continue;
+    const r = img.getBoundingClientRect();
+    ctx.drawImage(img, (r.left - base.left) * sx, (r.top - base.top) * sy, r.width * sx, r.height * sy);
+  }
+
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b && b.size > 1000 ? resolve(b) : reject(new Error('Gagal membuat gambar nota'))), 'image/jpeg', 0.95);
+  });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
