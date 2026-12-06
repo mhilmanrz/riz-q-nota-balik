@@ -240,7 +240,7 @@ export default function NotaForm() {
             <section className="card p-4">
               <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-brand-blue">Informasi Transaksi</h2>
               <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2 sm:col-span-1">
+                <div className="col-span-2 min-w-0 sm:col-span-1">
                   <label className="label" htmlFor="tanggal">Tanggal</label>
                   <input id="tanggal" type="date" className={`input ${errors.tanggal ? 'input-error' : ''}`}
                     aria-invalid={!!errors.tanggal || undefined}

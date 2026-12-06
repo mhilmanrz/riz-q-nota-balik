@@ -26,6 +26,22 @@
     @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[15px] text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20;
 }
 
+/* iOS Safari (WebKit): input tanggal punya lebar minimum bawaan & tinggi berbeda saat kosong.
+   Samakan dengan input teks agar tidak meluber keluar grid. */
+input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    height: calc(1.5em + 1.25rem + 2px);
+    line-height: 1.5;
+    text-align: left;
+}
+input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.5em;
+}
+
 @utility input-error {
     @apply border-brand-red focus:border-brand-red focus:ring-brand-red/20;
 }

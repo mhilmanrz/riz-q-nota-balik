@@ -130,11 +130,11 @@ export default function Home() {
             <label className="label text-xs" htmlFor="q">Cari</label>
             <input id="q" className="input" placeholder="Nama pengirim, NOPOL, atau kode..." value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="label text-xs" htmlFor="from">Dari tanggal</label>
             <input id="from" type="date" className="input" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="label text-xs" htmlFor="to">Sampai tanggal</label>
             <input id="to" type="date" className="input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
           </div>
