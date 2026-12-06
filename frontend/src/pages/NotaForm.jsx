@@ -284,7 +284,7 @@ export default function NotaForm() {
               {/* header kolom (layar lebar) */}
               <div className="hidden gap-2 border-b border-slate-200 pb-2 text-xs font-semibold uppercase text-slate-500 @2xl:grid @2xl:grid-cols-[2rem_10rem_minmax(0,1fr)_7.5rem_8.5rem_2.25rem]">
                 <span className="text-center">No</span>
-                <span>Banyaknya / Satuan</span>
+                <span>Banyaknya (kg)</span>
                 <span>Nama Barang</span>
                 <span className="text-right">Harga @</span>
                 <span className="text-right">Jumlah Harga</span>
@@ -327,30 +327,18 @@ export default function NotaForm() {
                         </button>
                       </div>
 
-                      {/* Berat + satuan */}
+                      {/* Berat (satuan selalu kg) */}
                       <div className="col-start-2 row-start-2 @2xl:row-start-1">
-                        <span className="mb-1 block text-[11px] font-medium text-slate-500 @2xl:hidden">Banyaknya / Satuan</span>
-                        <div className="flex gap-1">
-                          <div className="min-w-0 flex-1">
-                            <NumberField
-                              decimals={2}
-                              invalid={!!re.berat}
-                              placeholder="0"
-                              aria-label={`Berat baris ${index + 1}`}
-                              data-row={it.key} data-field="berat"
-                              value={it.berat}
-                              onChange={(v) => setItem(it.key, 'berat', v)}
-                            />
-                          </div>
-                          <input
-                            className={`input w-11 px-1 text-center @2xl:w-14 ${re.satuan ? 'input-error' : ''}`}
-                            aria-label={`Satuan baris ${index + 1}`}
-                            maxLength={10}
-                            data-row={it.key} data-field="satuan"
-                            value={it.satuan}
-                            onChange={(e) => setItem(it.key, 'satuan', e.target.value)}
-                          />
-                        </div>
+                        <span className="mb-1 block text-[11px] font-medium text-slate-500 @2xl:hidden">Banyaknya (kg)</span>
+                        <NumberField
+                          decimals={2}
+                          invalid={!!re.berat}
+                          placeholder="0"
+                          aria-label={`Berat baris ${index + 1} (kg)`}
+                          data-row={it.key} data-field="berat"
+                          value={it.berat}
+                          onChange={(v) => setItem(it.key, 'berat', v)}
+                        />
                         <FieldError msg={re.berat || re.satuan} />
                       </div>
 
