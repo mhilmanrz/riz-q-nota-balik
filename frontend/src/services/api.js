@@ -40,6 +40,7 @@ export const login = (username, password) => api.post('/auth/login', { username,
 export const getMe = () => api.get('/auth/me');
 
 export const listNota = (params) => api.get('/nota-balik', { params });
+export const listPengirim = () => api.get('/nota-balik/pengirim');
 export const getNota = (id) => api.get(`/nota-balik/${id}`);
 export const createNota = (data) => api.post('/nota-balik', data);
 export const updateNota = (id, data) => api.put(`/nota-balik/${id}`, data);

@@ -14,6 +14,7 @@ router.use(authenticate);
 router.get('/auth/me', auth.me);
 
 router.get('/nota-balik', nota.list);
+router.get('/nota-balik/pengirim', nota.listPengirim); // harus sebelum /:id
 router.post('/nota-balik', nota.create);
 router.get('/nota-balik/:id', nota.getById);
 router.put('/nota-balik/:id', nota.update);

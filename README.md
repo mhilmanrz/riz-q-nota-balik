@@ -123,7 +123,8 @@ Semua endpoint (kecuali login) butuh header `Authorization: Bearer <token>`.
 |---|---|---|
 | POST | `/api/auth/login` | `{ username, password }` |
 | GET | `/api/auth/me` | user aktif |
-| GET | `/api/nota-balik?q=&from=&to=&page=&limit=` | daftar nota |
+| GET | `/api/nota-balik?q=&pengirim=&from=&to=&page=&limit=` | daftar nota (`pengirim` = nama sama persis, abaikan huruf besar/kecil & spasi tepi) |
+| GET | `/api/nota-balik/pengirim` | daftar nama pengirim unik + jumlah nota (untuk filter) |
 | GET | `/api/nota-balik/:id` | detail + barang |
 | POST | `/api/nota-balik` | buat (total dihitung ulang server) |
 | PUT | `/api/nota-balik/:id` | ubah (header + seluruh barang, 1 transaction) |

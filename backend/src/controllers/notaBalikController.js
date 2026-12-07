@@ -61,10 +61,34 @@ async function insertItems(client, notaId, items) {
   );
 }
 
-/** GET /api/nota-balik?q=&from=&to=&page=&limit= */
+/**
+ * GET /api/nota-balik/pengirim — daftar nama pengirim unik (untuk filter).
+ * Nama dianggap sama jika hanya beda huruf besar/kecil atau spasi di awal/akhir;
+ * yang ditampilkan adalah penulisan dari nota terbaru.
+ */
+exports.listPengirim = async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT nama, jumlah_nota FROM (
+         SELECT DISTINCT ON (LOWER(BTRIM(nama_pengirim)))
+                BTRIM(nama_pengirim) AS nama,
+                COUNT(*) OVER (PARTITION BY LOWER(BTRIM(nama_pengirim)))::int AS jumlah_nota
+         FROM nota_balik
+         ORDER BY LOWER(BTRIM(nama_pengirim)), tanggal DESC, id DESC
+       ) x
+       ORDER BY LOWER(nama)`
+    );
+    res.json({ data: rows });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** GET /api/nota-balik?q=&pengirim=&from=&to=&page=&limit= */
 exports.list = async (req, res, next) => {
   try {
     const { q, from, to } = req.query;
+    const pengirim = typeof req.query.pengirim === 'string' ? req.query.pengirim.trim() : '';
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const where = [];
@@ -73,6 +97,11 @@ exports.list = async (req, res, next) => {
     if (q && String(q).trim()) {
       params.push(`%${String(q).trim()}%`);
       where.push(`(n.nama_pengirim ILIKE $${params.length} OR n.nopol ILIKE $${params.length} OR n.kode ILIKE $${params.length})`);
+    }
+    if (pengirim) {
+      // Nama harus sama persis (abaikan huruf besar/kecil & spasi di awal/akhir): "Budi" ≠ "Budiman"
+      params.push(pengirim);
+      where.push(`LOWER(BTRIM(n.nama_pengirim)) = LOWER($${params.length})`);
     }
     if (from) {
       if (!isValidDateStr(from)) return res.status(400).json({ error: 'Filter tanggal awal tidak valid' });

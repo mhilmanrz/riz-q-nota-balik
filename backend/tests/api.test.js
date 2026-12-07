@@ -243,6 +243,39 @@ test('ringkasan daftar: total sesuai filter (semua halaman, bukan hanya halaman 
   assert.deepEqual(kosong.body.summary, { jumlah_nota: 0, total_berat: 0, subtotal: 0, bb: 0, total_akhir: 0 });
 });
 
+test('filter pengirim: nama sama persis, gabung tanggal, ringkasan ikut, daftar pengirim unik', async () => {
+  const mk = (tanggal, nama, berat, harga, bb = 0) => request(app).post('/api/nota-balik').set(auth()).send({
+    tanggal, nama_pengirim: nama, bb, items: [{ berat, nama_barang: 'X', harga }],
+  });
+  assert.equal((await mk('2032-03-01', 'Pak Budi', '100', '1000', 10000)).status, 201);
+  assert.equal((await mk('2032-03-10', 'pak budi ', '200', '1000')).status, 201); // beda huruf/spasi → sama
+  assert.equal((await mk('2032-04-01', 'Pak Budi', '50', '1000')).status, 201); // di luar rentang
+  assert.equal((await mk('2032-03-05', 'Pak Budiman', '999', '1000')).status, 201); // TIDAK boleh ikut
+
+  const res = await request(app).get('/api/nota-balik')
+    .query({ pengirim: 'Pak Budi', from: '2032-03-01', to: '2032-03-31' }).set(auth());
+  assert.equal(res.status, 200);
+  assert.equal(res.body.total, 2);
+  assert.ok(res.body.data.every((n) => n.nama_pengirim.trim().toLowerCase() === 'pak budi'));
+  assert.deepEqual(res.body.summary, { jumlah_nota: 2, total_berat: 300, subtotal: 300000, bb: 10000, total_akhir: 290000 });
+
+  const semua = await request(app).get('/api/nota-balik').query({ pengirim: 'PAK BUDI' }).set(auth());
+  assert.equal(semua.body.total, 3);
+
+  const tidakAda = await request(app).get('/api/nota-balik').query({ pengirim: 'Pak Bud' }).set(auth());
+  assert.equal(tidakAda.body.total, 0);
+
+  const list = await request(app).get('/api/nota-balik/pengirim').set(auth());
+  assert.equal(list.status, 200);
+  const budi = list.body.data.filter((p) => p.nama.toLowerCase() === 'pak budi');
+  assert.equal(budi.length, 1, 'variasi huruf/spasi digabung jadi satu');
+  assert.equal(budi[0].jumlah_nota, 3);
+  assert.equal(budi[0].nama, 'Pak Budi'); // penulisan dari nota terbaru (2032-04-01)
+  assert.ok(list.body.data.some((p) => p.nama === 'Pak Budiman'));
+
+  assert.equal((await request(app).get('/api/nota-balik/pengirim')).status, 401);
+});
+
 test('periode: buka, tolak buka ganda, tutup, buka kembali, edit, hapus', async () => {
   const api = (m, u) => request(app)[m](u).set(auth());
   assert.equal((await request(app).get('/api/periode')).status, 401);
