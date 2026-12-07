@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppHeader, ConfirmDialog, Spinner } from '../components/ui';
 import FilterChips from '../components/FilterChips';
+import PengirimFilter from '../components/PengirimFilter';
 import PeriodeBanner from '../components/PeriodeBanner';
 import RingkasanCards from '../components/RingkasanCards';
 import { useToast } from '../context/ToastContext';
 import useNotaExporter from '../hooks/useNotaExporter';
-import { deleteNota, errorMessage, getNota, listNota, listPeriode } from '../services/api';
+import { deleteNota, errorMessage, getNota, listNota, listPengirim, listPeriode } from '../services/api';
 import { getRange, labelRange, loadFilter, saveFilter } from '../utils/periodeFilter';
 import { formatKg, formatRupiah, formatTanggalPendek } from '../utils/format';
 
@@ -30,6 +31,9 @@ export default function Home() {
   const stored = useRef(loadFilter()).current;
   const [filter, setFilter] = useState(stored?.filter || null); // null = tentukan setelah periode dimuat
   const [custom, setCustom] = useState(stored?.custom || { dari: '', sampai: '' });
+  const [pengirim, setPengirim] = useState(stored?.pengirim || ''); // '' = semua pengirim
+  const [pengirimList, setPengirimList] = useState([]);
+  const [pengirimLoading, setPengirimLoading] = useState(true);
   const [periodes, setPeriodes] = useState([]);
   const [periodesLoaded, setPeriodesLoaded] = useState(false);
   const [rows, setRows] = useState([]);
@@ -65,6 +69,20 @@ export default function Home() {
 
   useEffect(() => { loadPeriodes(); }, [loadPeriodes]);
 
+  const loadPengirim = useCallback(async () => {
+    setPengirimLoading(true);
+    try {
+      const { data } = await listPengirim();
+      setPengirimList(data.data);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Gagal memuat daftar pengirim'));
+    } finally {
+      setPengirimLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => { loadPengirim(); }, [loadPengirim]);
+
   // Filter awal & penyesuaian (sama dengan pembukuan): ada buku aktif → "Periode Ini", jika tidak → "Bulan Ini"
   useEffect(() => {
     if (!periodesLoaded) return;
@@ -74,7 +92,7 @@ export default function Home() {
       && !periodes.some((p) => `periode-${p.id}` === filter)) setFilter('bulan-ini');
   }, [periodesLoaded, filter, aktif, periodes]);
 
-  useEffect(() => { if (filter) saveFilter({ filter, custom }); }, [filter, custom]);
+  useEffect(() => { if (filter) saveFilter({ filter, custom, pengirim }); }, [filter, custom, pengirim]);
 
   const range = getRange(filter, { aktif, periodes, custom });
   const { dari, sampai } = range;
@@ -86,22 +104,22 @@ export default function Home() {
     setError('');
     try {
       const { data } = await listNota({
-        q: debouncedQ || undefined, from: dari || undefined, to: sampai || undefined, page: pageToLoad, limit: PAGE_SIZE,
+        q: debouncedQ || undefined, pengirim: pengirim || undefined, from: dari || undefined, to: sampai || undefined, page: pageToLoad, limit: PAGE_SIZE,
       });
       if (id !== reqId.current) return;
       setRows((prev) => (pageToLoad === 1 ? data.data : [...prev, ...data.data]));
       setTotal(data.total);
-      if (pageToLoad === 1) { setSummary(data.summary); setDataKey(`${debouncedQ}|${dari}|${sampai}`); }
+      if (pageToLoad === 1) { setSummary(data.summary); setDataKey(`${debouncedQ}|${pengirim}|${dari}|${sampai}`); }
       setPage(pageToLoad);
     } catch (err) {
       if (id === reqId.current) {
         setError(errorMessage(err, 'Gagal memuat daftar nota'));
-        if (pageToLoad === 1) setDataKey(`${debouncedQ}|${dari}|${sampai}`);
+        if (pageToLoad === 1) setDataKey(`${debouncedQ}|${pengirim}|${dari}|${sampai}`);
       }
     } finally {
       if (id === reqId.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [debouncedQ, dari, sampai]);
+  }, [debouncedQ, pengirim, dari, sampai]);
 
   useEffect(() => { if (ready) load(1); }, [ready, load]);
 
@@ -126,6 +144,7 @@ export default function Home() {
       toast.success('Nota berhasil dihapus');
       setToDelete(null);
       load(1);
+      loadPengirim();
     } catch (err) {
       toast.error(errorMessage(err, 'Gagal menghapus nota'));
     } finally {
@@ -134,7 +153,7 @@ export default function Home() {
   };
 
   // Data lama (filter sebelumnya) jangan sempat tampil dengan label filter baru
-  const busy = loading || !ready || dataKey !== `${debouncedQ}|${dari}|${sampai}`;
+  const busy = loading || !ready || dataKey !== `${debouncedQ}|${pengirim}|${dari}|${sampai}`;
   const rangeText = labelRange(range, { berjalan: filter === 'periode-ini' || (!!filter && filter.startsWith('periode-') && !sampai) });
 
   const actions = (row) => (
@@ -163,7 +182,7 @@ export default function Home() {
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900">Daftar Nota Balik</h1>
             <p className="text-sm text-slate-500">
-              {busy ? 'Memuat...' : `${total} nota${debouncedQ ? ' sesuai pencarian' : ''} · ${rangeText}`}
+              {busy ? 'Memuat...' : `${total} nota${pengirim ? ` dari ${pengirim}` : ''}${debouncedQ ? ' sesuai pencarian' : ''} · ${rangeText}`}
             </p>
           </div>
         </div>
@@ -180,6 +199,7 @@ export default function Home() {
           {filter && (
             <FilterChips filter={filter} onChange={setFilter} aktif={aktif} periodes={periodes} custom={custom} onCustomChange={setCustom} />
           )}
+          <PengirimFilter value={pengirim} onChange={setPengirim} pengirimList={pengirimList} loading={pengirimLoading} />
           <div className="relative">
             <label className="sr-only" htmlFor="q">Cari</label>
             <input id="q" className="input pr-9" placeholder="Cari nama pengirim, NOPOL, atau kode..." value={q} onChange={(e) => setQ(e.target.value)} />
@@ -208,12 +228,14 @@ export default function Home() {
           ) : rows.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-2xl">🧾</div>
-              <p className="text-lg font-bold text-slate-800">{debouncedQ ? 'Tidak ada nota yang cocok' : 'Belum ada nota di rentang ini'}</p>
+              <p className="text-lg font-bold text-slate-800">{debouncedQ ? 'Tidak ada nota yang cocok' : pengirim ? `Belum ada nota dari ${pengirim} di rentang ini` : 'Belum ada nota di rentang ini'}</p>
               <p className="max-w-sm text-sm text-slate-500">
                 {debouncedQ ? `Tidak ditemukan "${debouncedQ}" pada ${rangeText}.` : `${rangeText}. Pilih filter lain atau buat nota baru.`}
               </p>
               {debouncedQ
                 ? <button type="button" className="btn-outline" onClick={() => setQ('')}>Hapus pencarian</button>
+                : pengirim
+                ? <button type="button" className="btn-outline" onClick={() => setPengirim('')}>Tampilkan semua pengirim</button>
                 : <Link to="/nota/baru" className="btn-red">+ Buat Nota</Link>}
             </div>
           ) : (
